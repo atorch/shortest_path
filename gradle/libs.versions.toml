@@ -1,8 +1,8 @@
 [versions]
-agp = "9.5.0"
+agp = "9.5.3"
 appcompat = "1.8.0"
 junit = "4.13.2"
-robolectric = "4.17"
+robolectric = "4.18.1"
 
 [libraries]
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
