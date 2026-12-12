@@ -220,7 +220,10 @@ public class CountryMapView extends View {
         tapListener = listener;
     }
 
-    /** Bounds (in map coordinates) of the primary map units of these puzzle countries, or null if none are known. */
+    /**
+     * Bounds (in map coordinates) of the main polygons of these puzzle countries' primary map units, or null if
+     * none are known. Far-flung islands are left out, so that a route through France doesn't zoom out to Réunion.
+     */
     public RectF boundsOf(List<String> countryNames) {
         RectF result = null;
         for (String name : countryNames) {
@@ -229,9 +232,9 @@ public class CountryMapView extends View {
                 continue;
             }
             if (result == null) {
-                result = new RectF(primary.bounds);
+                result = new RectF(primary.mainBounds);
             } else {
-                result.union(primary.bounds);
+                result.union(primary.mainBounds);
             }
         }
         return result;
@@ -378,7 +381,7 @@ public class CountryMapView extends View {
     private boolean isDot(WorldMap.Feature f) {
         // Microstates (and other tiny units) get a dot so they can be seen and tapped at any zoom
         float threshold = 2.5f * dotRadiusPx;
-        return f.bounds.width() * scale < threshold && f.bounds.height() * scale < threshold;
+        return f.mainBounds.width() * scale < threshold && f.mainBounds.height() * scale < threshold;
     }
 
     private int fillColorFor(WorldMap.Feature f) {
@@ -464,7 +467,7 @@ public class CountryMapView extends View {
             boolean important = labelledHighlights.contains(f);
             boolean dot = isDot(f);
             // Skip names that are much wider than their country, unless highlighted (or drawn as a dot)
-            if (!important && !dot && f.bounds.width() * scale < 0.6f * width) {
+            if (!important && !dot && f.mainBounds.width() * scale < 0.6f * width) {
                 continue;
             }
             float x = f.labelX * scale + translateX;
