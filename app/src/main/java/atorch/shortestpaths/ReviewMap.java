@@ -212,12 +212,15 @@ public class ReviewMap extends AppCompatActivity {
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
-    private void select(String countryName, boolean onLand) {
+    /** What tapping a country does (package-private so that tests can tap). */
+    void select(String countryName, boolean onLand) {
         if (selected != null) {
             mapView.clearHighlight(selected);
-            Integer routeColor = routeHighlights.get(selected);
-            if (routeColor != null) {
-                mapView.highlightCountry(selected, routeColor, true);
+            // Countries can share map units: the Netherlands is part of the Kingdom of the Netherlands, and
+            // Kaliningrad is part of Russia. So clearing one country can take the colour (and the name) off part of
+            // another one on the route: colour the whole route again, in its original order.
+            for (Map.Entry<String, Integer> entry : routeHighlights.entrySet()) {
+                mapView.highlightCountry(entry.getKey(), entry.getValue(), true);
             }
         }
         selected = countryName;

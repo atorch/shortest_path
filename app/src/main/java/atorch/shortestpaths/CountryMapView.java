@@ -384,12 +384,17 @@ public class CountryMapView extends View {
         return f.mainBounds.width() * scale < threshold && f.mainBounds.height() * scale < threshold;
     }
 
-    private int fillColorFor(WorldMap.Feature f) {
+    // Package-private so that tests can check what's drawn
+    int fillColorFor(WorldMap.Feature f) {
         Integer highlight = highlightColors.get(f);
         if (highlight != null) {
             return highlight;
         }
         return map.countryNameFor(f) != null ? COLOR_LAND : COLOR_OTHER_LAND;
+    }
+
+    boolean isLabelledHighlight(WorldMap.Feature f) {
+        return labelledHighlights.contains(f);
     }
 
     @Override
