@@ -33,8 +33,9 @@ public class WorldMap {
         public final float[][][] lods;  // lods[lod][ring] = {x0, y0, x1, y1, ...}, coarsest LOD first
         public final RectF bounds = new RectF();  // Every ring: use for drawing and hit testing
         /**
-         * Bounds of the largest polygon only, e.g. mainland France without Réunion or the Caribbean, or the
-         * United States without the Aleutians (which cross 180°, so the full bounds span the whole world).
+         * Bounds of the largest polygon and of the islands near it (closer than half its size): mainland France
+         * and Corsica but not Réunion or the Caribbean, most of Indonesia, and the United States without the
+         * western Aleutians (beyond 180°, they make the full bounds span the whole world).
          * Use for zooming to a country and for deciding how big it looks.
          */
         public final RectF mainBounds = new RectF();
@@ -48,33 +49,45 @@ public class WorldMap {
             this.labelY = labelY;
             this.lods = lods;
             this.paths = new Path[lods.length];
-            float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE;
-            float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+            float[][] rings = lods[lods.length - 1];
+            RectF[] ringBounds = new RectF[rings.length];
+            RectF main = null;
             double mainArea = -1;
-            for (float[] ring : lods[lods.length - 1]) {
-                float ringMinX = Float.MAX_VALUE, ringMinY = Float.MAX_VALUE;
-                float ringMaxX = -Float.MAX_VALUE, ringMaxY = -Float.MAX_VALUE;
+            for (int r = 0; r < rings.length; r++) {
+                float[] ring = rings[r];
+                float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE;
+                float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
                 // Shoelace formula, relative to the first point so tiny islands keep their precision.
                 // Holes are never bigger than the ring around them, so the biggest ring is never a hole.
                 double twiceArea = 0;
                 float x0 = ring[0], y0 = ring[1];
                 for (int i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
-                    ringMinX = Math.min(ringMinX, ring[i]);
-                    ringMaxX = Math.max(ringMaxX, ring[i]);
-                    ringMinY = Math.min(ringMinY, ring[i + 1]);
-                    ringMaxY = Math.max(ringMaxY, ring[i + 1]);
+                    minX = Math.min(minX, ring[i]);
+                    maxX = Math.max(maxX, ring[i]);
+                    minY = Math.min(minY, ring[i + 1]);
+                    maxY = Math.max(maxY, ring[i + 1]);
                     twiceArea += (double) (ring[j] - x0) * (ring[i + 1] - y0) - (double) (ring[i] - x0) * (ring[j + 1] - y0);
                 }
-                minX = Math.min(minX, ringMinX);
-                maxX = Math.max(maxX, ringMaxX);
-                minY = Math.min(minY, ringMinY);
-                maxY = Math.max(maxY, ringMaxY);
+                ringBounds[r] = new RectF(minX, minY, maxX, maxY);
+                if (r == 0) {
+                    bounds.set(ringBounds[r]);
+                } else {
+                    bounds.union(ringBounds[r]);
+                }
                 if (Math.abs(twiceArea) > mainArea) {
                     mainArea = Math.abs(twiceArea);
-                    mainBounds.set(ringMinX, ringMinY, ringMaxX, ringMaxY);
+                    main = ringBounds[r];
                 }
             }
-            bounds.set(minX, minY, maxX, maxY);
+            float near = 0.5f * Math.max(main.width(), main.height());
+            mainBounds.set(main);
+            for (RectF b : ringBounds) {
+                float gapX = Math.max(b.left - main.right, main.left - b.right);
+                float gapY = Math.max(b.top - main.bottom, main.top - b.bottom);
+                if (gapX <= near && gapY <= near) {
+                    mainBounds.union(b);
+                }
+            }
             area = mainBounds.width() * mainBounds.height();
         }
 

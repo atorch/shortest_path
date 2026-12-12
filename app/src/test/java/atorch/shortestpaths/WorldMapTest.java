@@ -44,8 +44,17 @@ public class WorldMapTest {
         WorldMap.Feature russia = map.primaryFeatureFor("Russia");
         assertTrue(usa.bounds.width() > 0.9f);
         assertTrue(russia.bounds.width() > 0.9f);
-        assertTrue("United States: " + usa.mainBounds, usa.mainBounds.width() < x(-60) - x(-130));
+        assertInside(usa.mainBounds, -170, -60, 15, 72);  // Alaska is near enough to count
         assertTrue("Russia: " + russia.mainBounds, russia.mainBounds.left > x(20));
+    }
+
+    @Test
+    public void indonesiaKeepsItsMainIslands() {
+        // Islands near the biggest one count too, or the label check would think Indonesia is just Borneo
+        RectF indonesia = map.primaryFeatureFor("Indonesia").mainBounds;
+        assertTrue(indonesia.toString(), indonesia.contains(x(100), y(0)));  // Sumatra
+        assertTrue(indonesia.toString(), indonesia.contains(x(110), y(-7)));  // Java
+        assertTrue(indonesia.toString(), indonesia.contains(x(115), y(0)));  // Borneo
     }
 
     @Test
@@ -54,7 +63,7 @@ public class WorldMapTest {
         view.setMap(map);
         RectF fit = view.boundsOf(Arrays.asList("Spain", "France", "Germany"));
         assertNotNull(fit);
-        assertInside(fit, -10, 16, 35, 56);  // So not the Canary Islands either
+        assertInside(fit, -10, 16, 34, 56);  // So not the Canary Islands either
     }
 
     @Test
