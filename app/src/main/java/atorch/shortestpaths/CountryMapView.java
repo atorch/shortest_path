@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.os.Build;
 import android.util.AttributeSet;
 import android.util.TypedValue;
 import android.view.GestureDetector;
@@ -105,6 +106,15 @@ public class CountryMapView extends View {
         haloPaint.setStyle(Paint.Style.STROKE);
         haloPaint.setStrokeWidth(3f * density);
         haloPaint.setStrokeJoin(Paint.Join.ROUND);
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            // Before Android 9, the hardware renderer turns each path into a texture at the path's own size and
+            // then stretches it. Our paths are in unit-square coordinates (a country is a fraction of a unit wide),
+            // so every country came out as a few pixels blown up into a faint smear. Software drawing applies the
+            // zoom before rasterizing. (Scaling the paths to screen coordinates instead wouldn't work: the old
+            // renderer refuses paths bigger than its maximum texture size, so zoomed-in countries would vanish.)
+            setLayerType(LAYER_TYPE_SOFTWARE, null);
+        }
 
         scroller = new OverScroller(context);
         scaleDetector = new ScaleGestureDetector(context, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
