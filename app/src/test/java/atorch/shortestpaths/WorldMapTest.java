@@ -1,5 +1,6 @@
 package atorch.shortestpaths;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -17,7 +18,7 @@ import java.util.Arrays;
 /**
  * Countries with far-flung islands (France's overseas departments, the Aleutians, Svalbard, ...) have huge full
  * bounds. The map must zoom to, and size up, the main polygon instead, or a route through France zooms out to
- * half the world.
+ * half the world. Also checks that world_map.bin was rebuilt after changes to scripts/build_world_map.py.
  */
 @RunWith(RobolectricTestRunner.class)
 public class WorldMapTest {
@@ -62,6 +63,25 @@ public class WorldMapTest {
         // used to make the Netherlands look bigger than Germany (and Svalbard made Norway bigger than Sweden).
         assertTrue(map.primaryFeatureFor("Netherlands").area < map.primaryFeatureFor("Germany").area);
         assertFalse(map.primaryFeatureFor("Netherlands").mainBounds.contains(x(-68), y(12)));  // Bonaire
+    }
+
+    @Test
+    public void separatelyDrawnAreasBelongToTheirCountries() {
+        // Otherwise they're grey "not part of our travels" land: Somaliland even cut Somalia off from Djibouti
+        assertEquals("Somalia", map.countryNameFor(feature("SOL")));
+        assertEquals("Cyprus", map.countryNameFor(feature("CYN")));
+        assertEquals("People's Republic of China", map.countryNameFor(feature("HKG")));
+        // Kaliningrad has its own name, but Lithuania borders Russia in the puzzles, so it's part of Russia too
+        assertTrue(map.featuresFor("Russia").contains(feature("KAL")));
+    }
+
+    private WorldMap.Feature feature(String code) {
+        for (WorldMap.Feature f : map.features) {
+            if (f.code.equals(code)) {
+                return f;
+            }
+        }
+        throw new AssertionError("No map unit " + code);
     }
 
     private static void assertInside(RectF rect, double west, double east, double south, double north) {

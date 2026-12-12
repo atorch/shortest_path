@@ -22,7 +22,8 @@ What the script does:
      topology-preserving way: rings are cut into arcs at junctions (TopoJSON-style), and each arc is
      simplified once and shared by both neighbouring countries, so borders never drift apart.
   4. Maps every country name used by the puzzles (the `countries` string-array in strings.xml) to one or
-     more map units, and fails loudly if any name is missing.
+     more map units, and fails loudly if any name is missing, or if two neighbours in the puzzles
+     (graph_paths_subset.csv) don't touch on the map.
   5. Writes everything with zigzag/varint delta encoding to keep the APK small.
 
 Binary format (all multi-byte floats big-endian; "varint" = unsigned LEB128):
@@ -48,6 +49,7 @@ Binary format (all multi-byte floats big-endian; "varint" = unsigned LEB128):
 """
 
 import argparse
+import csv
 import json
 import math
 import os
@@ -71,7 +73,13 @@ SKIP_UNITS = {"ATA"}  # Antarctica
 # Several entries reflect how the puzzle's border graph was built:
 #   * France borders "Kingdom of the Netherlands" via Saint-Martin / Sint Maarten (Caribbean).
 #   * The United Kingdom borders Cyprus via the Akrotiri and Dhekelia sovereign base areas.
-#   * French Guiana and Kaliningrad are separate nodes in the puzzle graph.
+#   * French Guiana and Kaliningrad are separate nodes in the puzzle graph, but Lithuania also borders Russia,
+#     so Kaliningrad is part of "Russia" too (like the Netherlands and the Kingdom of the Netherlands).
+#   * Natural Earth draws some areas separately that the puzzles count as part of a country: Somaliland (so that
+#     Somalia borders Djibouti), Northern Cyprus and the UN buffer zone, Hong Kong and Macao, Baikonur (leased to
+#     Russia, but in Kazakhstan), Åland, and Aruba and Curaçao.
+# Disputed areas the puzzles leave out (Kosovo, Western Sahara, Palestine, ...) stay grey, as land outside the
+# puzzles. check_neighbours() makes sure every pair of neighbours in the puzzles touches on the map.
 GAME_UNITS = {
     "Afghanistan": ["AFG"],
     "Albania": ["ALB"],
@@ -103,14 +111,14 @@ GAME_UNITS = {
     "Central African Republic": ["CAF"],
     "Chad": ["TCD"],
     "Chile": ["CHL"],
-    "People's Republic of China": ["CHN"],
+    "People's Republic of China": ["CHN", "HKG", "MAC"],
     "Colombia": ["COL"],
     "Democratic Republic of the Congo": ["COD"],
     "Republic of the Congo": ["COG"],
     "Costa Rica": ["CRI"],
     "Ivory Coast": ["CIV"],
     "Croatia": ["HRV"],
-    "Cyprus": ["CYP"],
+    "Cyprus": ["CYP", "CYN", "CNM"],
     "Czech Republic": ["CZE"],
     "Denmark": ["DNK"],
     "Djibouti": ["DJI"],
@@ -123,7 +131,7 @@ GAME_UNITS = {
     "Eritrea": ["ERI"],
     "Estonia": ["EST"],
     "Ethiopia": ["ETH"],
-    "Finland": ["FIN"],
+    "Finland": ["FIN", "ALD"],
     "France": ["FRA", "MAF"],
     "French Guiana": ["GUF"],
     "Gabon": ["GAB"],
@@ -147,7 +155,7 @@ GAME_UNITS = {
     "Israel": ["ISR"],
     "Italy": ["ITA"],
     "Jordan": ["JOR"],
-    "Kazakhstan": ["KAZ"],
+    "Kazakhstan": ["KAZ", "KAB"],
     "Kenya": ["KEN"],
     "North Korea": ["PRK"],
     "South Korea": ["KOR"],
@@ -178,7 +186,7 @@ GAME_UNITS = {
     "Namibia": ["NAM"],
     "Nepal": ["NPL"],
     "Netherlands": ["NLD"],
-    "Kingdom of the Netherlands": ["SXM", "NLD"],
+    "Kingdom of the Netherlands": ["SXM", "NLD", "ABW", "CUW"],
     "Nicaragua": ["NIC"],
     "Niger": ["NER"],
     "Nigeria": ["NGA"],
@@ -193,7 +201,7 @@ GAME_UNITS = {
     "Portugal": ["PRT"],
     "Qatar": ["QAT"],
     "Romania": ["ROU"],
-    "Russia": ["RUS"],
+    "Russia": ["RUS", "KAL"],
     "Rwanda": ["RWA"],
     "San Marino": ["SMR"],
     "Saudi Arabia": ["SAU"],
@@ -202,7 +210,7 @@ GAME_UNITS = {
     "Sierra Leone": ["SLE"],
     "Slovakia": ["SVK"],
     "Slovenia": ["SVN"],
-    "Somalia": ["SOM"],
+    "Somalia": ["SOM", "SOL"],
     "South Africa": ["ZAF"],
     "South Sudan": ["SDS"],
     "Spain": ["ESP"],
@@ -469,11 +477,34 @@ def load_units(geojson_path):
     return units
 
 
+# Neighbours in the puzzles with no land border between them, which no map units can make touch.
+NO_LAND_BORDER = {("India", "Sri Lanka"), ("Qatar", "United Arab Emirates")}
+
+
+def check_neighbours(paths_csv, game_countries, units):
+    """Fail if two countries that are neighbours in the puzzles don't share a border point on the map."""
+    edges = set()
+    with open(paths_csv, encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            chain = [int(row["from"])] + [int(i) for i in row["path"].split(";") if i] + [int(row["to"])]
+            edges.update(tuple(sorted((game_countries[a], game_countries[b]))) for a, b in zip(chain, chain[1:]))
+    points = {}
+    for name, codes in GAME_UNITS.items():
+        points[name] = {p for code in codes for poly in units[code]["polygons"] for ring in poly
+                        for p in (clean_ring(ring) or [])}
+    apart = sorted(e for e in edges - NO_LAND_BORDER if not points[e[0]] & points[e[1]])
+    if apart:
+        sys.exit(f"Neighbours in the puzzles that don't touch on the map (check GAME_UNITS): {apart}")
+    print(f"All {len(edges - NO_LAND_BORDER)} pairs of neighbours in the puzzles touch on the map")
+
+
 def main():
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("geojson", help="Path to ne_10m_admin_0_countries.geojson")
     parser.add_argument("--strings", default=os.path.join(repo, "app/src/main/res/values/strings.xml"))
+    parser.add_argument("--paths", default=os.path.join(repo, "app/src/main/res/raw/graph_paths_subset.csv"),
+                        help="The puzzles' shortest paths, to check that neighbours touch on the map")
     parser.add_argument("--out", default=os.path.join(repo, "app/src/main/assets/world_map.bin"))
     parser.add_argument("--preview", help="Optional path for an SVG preview (coarsest LOD, game countries labelled)")
     args = parser.parse_args()
@@ -488,6 +519,7 @@ def main():
     unknown = sorted({c for codes in GAME_UNITS.values() for c in codes} - set(units))
     if unknown:
         sys.exit(f"Unknown map unit codes: {unknown}")
+    check_neighbours(args.paths, game_countries, units)
 
     # Primary unit -> label text
     labels = {codes[0]: name for name, codes in GAME_UNITS.items()}
